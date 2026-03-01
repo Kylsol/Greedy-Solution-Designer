@@ -37,7 +37,20 @@ def maximize_deliveries(time_windows):
     # Hint: What greedy choice gives you the most room for future deliveries?
     # Hint: Think about sorting by a specific attribute
     
-    pass  # Delete this and write your code
+    # Sort by earliest finishing time (end ascending)
+    sorted_windows = sorted(time_windows, key=lambda d: d["end"])
+
+    chosen_ids = []
+    current_end = float("-inf")
+
+    for d in sorted_windows:
+        start = d["start"]
+        end = d["end"]
+        if start >= current_end:
+            chosen_ids.append(d["delivery_id"])
+            current_end = end
+
+    return chosen_ids
 
 
 # ============================================================================
@@ -76,7 +89,63 @@ def optimize_truck_load(packages, weight_limit):
     # Hint: What ratio determines which packages are most valuable per pound?
     # Hint: You can take fractions - if you have 5 lbs capacity left and a 10 lb package, take 0.5 of it
     
-    pass  # Delete this and write your code
+    """
+    Returns:
+        {
+           'total_priority': float,
+           'total_weight': float,
+           'packages': [{'package_id': str, 'fraction': float}, ...]
+        }
+    """
+    if weight_limit <= 0:
+        return {"total_priority": 0.0, "total_weight": 0.0, "packages": []}
+
+    # Sort by best priority per pound (priority/weight), descending
+    sorted_packages = sorted(
+        packages,
+        key=lambda p: (p["priority"] / p["weight"]) if p["weight"] != 0 else float("inf"),
+        reverse=True
+    )
+
+    remaining = float(weight_limit)
+    total_priority = 0.0
+    total_weight = 0.0
+    chosen = []
+
+    for p in sorted_packages:
+        if remaining <= 0:
+            break
+
+        w = float(p["weight"])
+        pr = float(p["priority"])
+
+        # Edge case: zero-weight package (treat as take fully)
+        if w == 0:
+            if pr > 0:
+                total_priority += pr
+                chosen.append({"package_id": p["package_id"], "fraction": 1.0})
+            continue
+
+        if w <= remaining:
+            # take full package
+            total_priority += pr
+            total_weight += w
+            remaining -= w
+            chosen.append({"package_id": p["package_id"], "fraction": 1.0})
+        else:
+            # take fractional part
+            fraction = remaining / w
+            total_priority += pr * fraction
+            total_weight += remaining
+            chosen.append({"package_id": p["package_id"], "fraction": fraction})
+            remaining = 0.0
+            break
+
+    return {
+        "total_priority": total_priority,
+        "total_weight": total_weight,
+        "packages": chosen
+    }
 
 
 # ============================================================================
@@ -112,7 +181,42 @@ def minimize_drivers(deliveries):
     # Hint: How do you know if a delivery overlaps with another?
     # Hint: Can you assign a delivery to an existing driver, or do you need a new one?
     
-    pass  # Delete this and write your code
+    """
+    Returns:
+        {
+            'num_drivers': int,
+            'assignments': list of lists (each sublist is one driver's delivery_ids)
+        }
+    """
+    import heapq
+
+    if not deliveries:
+        return {"num_drivers": 0, "assignments": []}
+
+    # Sort deliveries by start time (then end time for stability)
+    sorted_deliveries = sorted(deliveries, key=lambda d: (d["start"], d["end"]))
+
+    # heap items: (driver_end_time, driver_index)
+    heap = []
+    assignments = []  # assignments[i] = list of delivery_ids for driver i
+
+    for d in sorted_deliveries:
+        start = d["start"]
+        end = d["end"]
+        delivery_id = d["delivery_id"]
+
+        if heap and heap[0][0] <= start:
+            # Reuse earliest-finished driver
+            _, driver_idx = heapq.heappop(heap)
+            assignments[driver_idx].append(delivery_id)
+            heapq.heappush(heap, (end, driver_idx))
+        else:
+            # Need a new driver
+            driver_idx = len(assignments)
+            assignments.append([delivery_id])
+            heapq.heappush(heap, (end, driver_idx))
+
+    return {"num_drivers": len(assignments), "assignments": assignments}
 
 
 # ============================================================================
@@ -297,9 +401,9 @@ if __name__ == "__main__":
     
     # Uncomment these as you complete each part:
     
-    # test_package_prioritization()
-    # test_truck_loading()
-    # test_driver_assignment()
-    # benchmark_scenarios()
+    test_package_prioritization()
+    test_truck_loading()
+    test_driver_assignment()
+    benchmark_scenarios()
     
-    print("\n⚠ Uncomment the test functions in the main block to run tests!")
+    # print("\n⚠ Uncomment the test functions in the main block to run tests!")
